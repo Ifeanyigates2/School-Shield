@@ -1,0 +1,130 @@
+import type { Role, Student, User } from "./types";
+
+export function cn(...parts: Array<string | false | null | undefined>) {
+  return parts.filter(Boolean).join(" ");
+}
+
+export function uid(prefix = "id") {
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+}
+
+export function sixDigit() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export function initials(name: string) {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+export function hueFrom(name: string) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h + name.charCodeAt(i) * 17) % 360;
+  return h;
+}
+
+export function todayISO(d = new Date()) {
+  const tz = "Africa/Lagos";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+}
+
+export function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-NG", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Africa/Lagos",
+  });
+}
+
+export function formatTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-NG", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Africa/Lagos",
+  });
+}
+
+export function formatDateTime(iso: string) {
+  return `${formatDate(iso)} · ${formatTime(iso)}`;
+}
+
+export function relativeTime(iso: string) {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.round(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.round(hrs / 24);
+  return `${days}d ago`;
+}
+
+export function studentName(s: Student) {
+  return `${s.firstName} ${s.lastName}`;
+}
+
+export function homeFor(role: Role) {
+  if (role === "parent") return "/parent";
+  if (role === "teacher") return "/teacher";
+  if (role === "admin") return "/admin";
+  return "/super-admin";
+}
+
+export function roleLabel(role: Role) {
+  if (role === "parent") return "Parent";
+  if (role === "teacher") return "Teacher";
+  if (role === "admin") return "School / Bus Admin";
+  return "School Super Admin";
+}
+
+export function weekdayDates(count: number, from = new Date()) {
+  const dates: string[] = [];
+  const d = new Date(from);
+  while (dates.length < count) {
+    const day = d.getDay();
+    if (day !== 0 && day !== 6) dates.push(todayISO(d));
+    d.setDate(d.getDate() - 1);
+  }
+  return dates;
+}
+
+export function fileToDataUrl(file: File, max = 360): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = () => {
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.72));
+      };
+      img.onerror = () => resolve(String(reader.result));
+      img.src = String(reader.result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+export function userById(users: User[], id?: string | null) {
+  return users.find((u) => u.id === id);
+}
+
+export const DEMO_MASTER_OTP = "000000";
+export const DEMO_PASSWORD = "SchoolShield1";
+export const STORE_KEY = "schoolshield:v1";
+export const STORE_VERSION = 1;
