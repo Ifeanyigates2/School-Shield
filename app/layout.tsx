@@ -18,6 +18,14 @@ export const metadata: Metadata = {
   description:
     "Proof-oriented drop-off and pick-up verification, automated attendance, and incident reporting for Nigerian nursery, primary, and secondary schools.",
   applicationName: "SchoolShield",
+  icons: {
+    icon: [
+      { url: "/favicon.ico?v=3", sizes: "any" },
+      { url: "/icon.png?v=3", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico?v=3",
+    apple: "/apple-icon.png?v=3",
+  },
 };
 
 export const viewport: Viewport = {
