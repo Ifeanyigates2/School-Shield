@@ -168,6 +168,9 @@ export interface PendingAuth {
   mode: "login" | "signup";
   userId?: string;
   authProvider?: AuthProvider;
+  deliveredVia?: Array<"email" | "sms">;
+  revealOtp?: boolean;
+  otpSentAt?: string;
 }
 
 export interface AppState {

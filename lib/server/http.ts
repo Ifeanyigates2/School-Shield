@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { setPendingCookie, setSessionCookie } from "@/lib/session";
-import type { AuthResult } from "@/lib/server/school";
-import { loadState } from "@/lib/server/school";
+import { publicPending, type AuthResult, loadState } from "@/lib/server/school";
 import { readAuthCookies } from "@/lib/session";
 
 export async function authResponse(result: AuthResult, extra?: Record<string, unknown>) {
@@ -16,8 +15,9 @@ export async function authResponse(result: AuthResult, extra?: Record<string, un
   } catch {
     state = null;
   }
+  const safe = { ...result, pendingAuth: publicPending(result.pendingAuth ?? null) };
   const res = NextResponse.json(
-    { ...result, ...extra, state },
+    { ...safe, ...extra, state },
     { status: result.ok ? 200 : 400 },
   );
   if (result.sessionUserId !== undefined) setSessionCookie(res, result.sessionUserId);

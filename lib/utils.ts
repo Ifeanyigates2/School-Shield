@@ -27,6 +27,36 @@ export function hueFrom(name: string) {
   return h;
 }
 
+export function phoneDigits(raw: string) {
+  return raw.replace(/\D/g, "");
+}
+
+/** Nigeria-first: 0803… → 234803… */
+export function normalizeNgPhone(raw: string) {
+  let digits = phoneDigits(raw);
+  if (digits.startsWith("0") && digits.length === 11) digits = `234${digits.slice(1)}`;
+  else if (digits.length === 10) digits = `234${digits}`;
+  return digits;
+}
+
+export function isValidNgPhone(raw: string) {
+  return normalizeNgPhone(raw).length >= 11;
+}
+
+export function maskEmail(email?: string) {
+  const value = (email ?? "").trim();
+  if (!value.includes("@")) return "";
+  const [user, domain] = value.split("@");
+  const visible = user.slice(0, 1) || "•";
+  return `${visible}•••@${domain}`;
+}
+
+export function maskPhone(phone?: string) {
+  const digits = phoneDigits(phone ?? "");
+  if (digits.length < 6) return "";
+  return `+${digits.slice(0, 3)} ••• ${digits.slice(-4)}`;
+}
+
 export function todayISO(d = new Date()) {
   const tz = "Africa/Lagos";
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);

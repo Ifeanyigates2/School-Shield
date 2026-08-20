@@ -163,6 +163,10 @@ export const actions = {
     if (!data.ok) return { ok: false as const };
     return { ok: true as const, next: data.next as "home" | "onboarding" };
   },
+  async resendOtp() {
+    const data = await postAuth("/api/auth/resend-otp", {});
+    return Boolean(data.ok);
+  },
   async completeSignup(input: {
     username: string;
     idDocumentName?: string;

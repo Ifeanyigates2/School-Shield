@@ -47,6 +47,10 @@ export default function SignupPage() {
       setError("Select your role first. Parent / Guardian is required if you collect a child.");
       return;
     }
+    if (!phone.trim()) {
+      setError("Phone number is required");
+      return;
+    }
     if (!passwordMeetsPolicy(password)) {
       setError(passwordPolicyMessage());
       return;
@@ -84,7 +88,7 @@ export default function SignupPage() {
         <Wordmark />
       </div>
       <h1 className="font-display text-3xl">Create your account</h1>
-      <p className="mt-1 text-sm text-mute">Choose who you are, then create with Google, Facebook, or email.</p>
+      <p className="mt-1 text-sm text-mute">Choose who you are, then create with Google, Facebook, or your phone number.</p>
 
       <div className="mt-6">
         <RolePicker
@@ -121,7 +125,7 @@ export default function SignupPage() {
 
       <div className="my-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-mute">
         <span className="h-px flex-1 bg-line" />
-        or use email
+        or continue with a password
         <span className="h-px flex-1 bg-line" />
       </div>
 
@@ -135,11 +139,11 @@ export default function SignupPage() {
         <Field label="Full name">
           <Input value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
-        <Field label="Email">
-          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Field label="Phone number" hint="Required. We send the OTP to this number.">
+          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234 …" required autoComplete="tel" />
         </Field>
-        <Field label="Phone number" hint="OTP is simulated in this demo and shown on the next screen.">
-          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234 …" required />
+        <Field label="Email" hint="Optional. If you add one, we email the OTP there.">
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         </Field>
         <PasswordField
           label="Password"

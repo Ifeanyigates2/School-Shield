@@ -240,14 +240,20 @@ export function SocialContinueDialog({
               <Input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />
             </Field>
           ) : null}
-          <Field label={`${brand} email`}>
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-          </Field>
           {mode === "signup" ? (
-            <Field label="Phone number" hint="We still send a one-time code to this number.">
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234 …" required />
+            <Field label="Phone number" hint="Required. We send the OTP to this number.">
+              <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234 …" required autoComplete="tel" />
             </Field>
           ) : null}
+          <Field label={`${brand} email`} hint={mode === "signup" ? "Optional" : undefined}>
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required={mode === "login"}
+              autoComplete="email"
+            />
+          </Field>
           <Button className="w-full" type="submit" disabled={busy}>
             {mode === "signup" ? `Create with ${brand}` : `Continue with ${brand}`}
           </Button>

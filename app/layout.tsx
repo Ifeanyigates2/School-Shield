@@ -14,6 +14,7 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://school-shield.vercel.app"),
   title: "SchoolShield — School security & attendance",
   description:
     "Proof-oriented drop-off and pick-up verification, automated attendance, and incident reporting for Nigerian nursery, primary, and secondary schools.",

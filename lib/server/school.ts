@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
+import { deliverOtp } from "@/lib/server/otp";
 import { getDb, mongoUri } from "@/lib/mongo";
 import { createSeedState } from "@/lib/seed";
 import type {
@@ -26,6 +27,8 @@ import {
   DEMO_MASTER_OTP,
   hueFrom,
   initials,
+  isValidNgPhone,
+  normalizeNgPhone,
   passwordMeetsPolicy,
   passwordPolicyMessage,
   sixDigit,
@@ -79,11 +82,19 @@ export async function ensureIndexes() {
   const c = await cols();
   await Promise.all([
     c.users.createIndex({ id: 1 }, { unique: true }),
-    c.users.createIndex({ email: 1 }, { unique: true }),
     c.codes.createIndex({ code: 1, status: 1 }),
     c.attendance.createIndex({ studentId: 1, date: 1 }),
     c.messages.createIndex({ toId: 1, fromId: 1 }),
   ]);
+  try {
+    await c.users.dropIndex("email_1");
+  } catch {
+    /* replaced by a partial unique index so blank emails are allowed */
+  }
+  await c.users.createIndex(
+    { email: 1 },
+    { unique: true, name: "email_unique_nonempty", partialFilterExpression: { email: { $gt: "" } } },
+  );
 }
 
 export async function seedDatabase(force = false) {
@@ -212,7 +223,7 @@ export async function loadState(auth: { userId: string | null; pendingId: string
   let pendingAuth: PendingAuth | null = null;
   if (auth.pendingId) {
     const pending = await c.pendingAuth.findOne({ id: auth.pendingId });
-    if (pending) pendingAuth = strip(pending);
+    if (pending) pendingAuth = publicPending(strip(pending));
   }
   return {
     version: (meta?.version as number) || 1,
@@ -245,6 +256,80 @@ export type AuthResult = {
   next?: "home" | "onboarding";
 };
 
+export function publicPending(pending: PendingAuth | null): PendingAuth | null {
+  if (!pending) return null;
+  if (pending.revealOtp) return pending;
+  return { ...pending, otp: "" };
+}
+
+async function issueOtp(data: Omit<PendingAuth, "otp" | "deliveredVia" | "revealOtp" | "otpSentAt">): Promise<AuthResult> {
+  const pending = await startPending(data);
+  const delivery = await deliverOtp({
+    email: pending.email,
+    phone: pending.phone,
+    code: pending.otp,
+    name: pending.name,
+  });
+  const revealOtp = !delivery.ok;
+  const c = await cols();
+  await c.pendingAuth.updateOne(
+    { id: pending.id },
+    { $set: { deliveredVia: delivery.via, revealOtp, otpSentAt: new Date().toISOString() } },
+  );
+  const next: PendingAuth = { ...pending, deliveredVia: delivery.via, revealOtp };
+  const dest = pending.email?.includes("@") ? pending.email : pending.phone;
+  const message = delivery.ok
+    ? `OTP sent to ${dest}`
+    : delivery.error
+      ? `${delivery.error} Use the on-screen code or 000000 for now.`
+      : undefined;
+  return {
+    ok: true,
+    pendingId: pending.id,
+    pendingAuth: publicPending(next),
+    sessionUserId: null,
+    message,
+  };
+}
+
+export async function resendOtp(pendingId: string | null): Promise<AuthResult> {
+  if (!pendingId) return { ok: false, error: "No verification in progress" };
+  const c = await cols();
+  const pending = await c.pendingAuth.findOne({ id: pendingId });
+  if (!pending) return { ok: false, error: "No verification in progress" };
+  const last = pending.otpSentAt ? new Date(pending.otpSentAt).getTime() : 0;
+  if (Date.now() - last < 20000) {
+    return { ok: false, error: "Wait a few seconds before requesting another code." };
+  }
+  const code = sixDigit();
+  const delivery = await deliverOtp({
+    email: pending.email,
+    phone: pending.phone,
+    code,
+    name: pending.name,
+  });
+  const revealOtp = !delivery.ok;
+  await c.pendingAuth.updateOne(
+    { id: pendingId },
+    { $set: { otp: code, deliveredVia: delivery.via, revealOtp, otpSentAt: new Date().toISOString() } },
+  );
+  const next = { ...strip(pending), otp: code, deliveredVia: delivery.via, revealOtp };
+  if (!delivery.ok) {
+    return {
+      ok: true,
+      pendingId,
+      pendingAuth: publicPending(next),
+      message: delivery.error ? `${delivery.error} A new on-screen code is ready.` : "A new code is ready.",
+    };
+  }
+  return {
+    ok: true,
+    pendingId,
+    pendingAuth: publicPending(next),
+    message: `OTP sent to ${pending.email}`,
+  };
+}
+
 async function startPending(data: Omit<PendingAuth, "otp"> & { otp?: string }): Promise<PendingAuth & { id: string }> {
   const c = await cols();
   const rec = {
@@ -256,17 +341,13 @@ async function startPending(data: Omit<PendingAuth, "otp"> & { otp?: string }): 
   return rec;
 }
 
-export async function login(email: string, password: string): Promise<AuthResult> {
-  const c = await cols();
+export async function login(emailOrPhone: string, password: string): Promise<AuthResult> {
   await seedDatabase(false);
-  const normalized = email.trim().toLowerCase();
-  const user =
-    (await c.users.findOne({ email: normalized })) ||
-    (await c.users.findOne({ email: { $regex: `^${normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" } }));
+  const user = await findUserByLogin(emailOrPhone);
   if (!user || !(await passwordOk(password, user.password))) {
-    return { ok: false, error: "Email or password is incorrect" };
+    return { ok: false, error: "Phone, email, or password is incorrect" };
   }
-  const pending = await startPending({
+  return issueOtp({
     email: user.email,
     phone: user.phone,
     password,
@@ -275,7 +356,6 @@ export async function login(email: string, password: string): Promise<AuthResult
     mode: "login",
     userId: user.id,
   });
-  return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
 }
 
 export async function demoLogin(email: string): Promise<AuthResult> {
@@ -283,7 +363,7 @@ export async function demoLogin(email: string): Promise<AuthResult> {
   await seedDatabase(false);
   const user = await c.users.findOne({ email });
   if (!user) return { ok: false, error: "Demo account not found. Seed MongoDB first." };
-  const pending = await startPending({
+  return issueOtp({
     email: user.email,
     phone: user.phone,
     password: "",
@@ -292,7 +372,6 @@ export async function demoLogin(email: string): Promise<AuthResult> {
     mode: "login",
     userId: user.id,
   });
-  return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
 }
 
 function generateSocialPassword() {
@@ -300,14 +379,30 @@ function generateSocialPassword() {
 }
 
 async function findUserByEmail(email: string) {
-  const c = await cols();
   const normalized = email.trim().toLowerCase();
+  if (!normalized || !normalized.includes("@")) return null;
+  const c = await cols();
   return (
     (await c.users.findOne({ email: normalized })) ||
     (await c.users.findOne({
       email: { $regex: `^${normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
     }))
   );
+}
+
+async function findUserByPhone(raw: string) {
+  const last10 = normalizeNgPhone(raw).slice(-10);
+  if (last10.length < 10) return null;
+  const c = await cols();
+  const users = await c.users.find({ phone: { $type: "string", $ne: "" } }).toArray();
+  return users.find((u) => normalizeNgPhone(u.phone).slice(-10) === last10) ?? null;
+}
+
+async function findUserByLogin(raw: string) {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes("@")) return findUserByEmail(trimmed);
+  return (await findUserByPhone(trimmed)) || findUserByEmail(trimmed);
 }
 
 export async function startSignup(input: {
@@ -318,21 +413,32 @@ export async function startSignup(input: {
   password: string;
 }): Promise<AuthResult> {
   await seedDatabase(false);
-  const exists = await findUserByEmail(input.email);
-  if (exists) return { ok: false, error: "An account with this email already exists" };
+  const name = input.name.trim();
+  const email = input.email.trim().toLowerCase();
+  const phone = input.phone.trim();
   if (!input.role) {
     return { ok: false, error: "Select your role. Parent / Guardian is required if you collect a child." };
+  }
+  if (!name) return { ok: false, error: "Enter your full name" };
+  if (!phone || !isValidNgPhone(phone)) return { ok: false, error: "Phone number is required" };
+  if (await findUserByPhone(phone)) {
+    return { ok: false, error: "An account with this phone number already exists" };
+  }
+  if (email) {
+    if (!email.includes("@")) return { ok: false, error: "Enter a valid email, or leave it blank" };
+    if (await findUserByEmail(email)) return { ok: false, error: "An account with this email already exists" };
   }
   if (!passwordMeetsPolicy(input.password)) {
     return { ok: false, error: passwordPolicyMessage() };
   }
-  const pending = await startPending({
+  return issueOtp({
     ...input,
-    email: input.email.trim().toLowerCase(),
+    name,
+    email,
+    phone,
     mode: "signup",
     authProvider: "password",
   });
-  return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
 }
 
 export async function startSocialAuth(input: {
@@ -349,20 +455,21 @@ export async function startSocialAuth(input: {
     return { ok: false, error: "Choose Google or Facebook" };
   }
   const email = input.email.trim().toLowerCase();
-  if (!email) {
-    return { ok: false, error: `Enter the email on your ${provider === "google" ? "Google" : "Facebook"} account` };
-  }
-
-  const existing = await findUserByEmail(email);
+  const phone = (input.phone ?? "").trim();
+  const brand = provider === "google" ? "Google" : "Facebook";
 
   if (input.mode === "login") {
+    if (!email && !phone) {
+      return { ok: false, error: "Enter your phone number or email" };
+    }
+    const existing = email ? await findUserByEmail(email) : await findUserByPhone(phone);
     if (!existing) {
       return {
         ok: false,
-        error: "No SchoolShield account uses that email. Create an account and select your role first.",
+        error: `No SchoolShield account matches that ${email ? "email" : "phone"}. Create an account and select your role first.`,
       };
     }
-    const pending = await startPending({
+    return issueOtp({
       email: existing.email,
       phone: existing.phone,
       password: "",
@@ -372,19 +479,25 @@ export async function startSocialAuth(input: {
       userId: existing.id,
       authProvider: provider,
     });
-    return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
   }
 
   if (!input.role) {
     return { ok: false, error: "Select your role first, for example Parent / Guardian." };
   }
   const name = (input.name ?? "").trim();
-  const phone = (input.phone ?? "").trim();
   if (!name) return { ok: false, error: "Enter the name on your account" };
-  if (!phone) return { ok: false, error: "Enter a phone number so we can send the OTP" };
-  if (existing) return { ok: false, error: "An account with this email already exists. Sign in instead." };
+  if (!phone || !isValidNgPhone(phone)) return { ok: false, error: "Phone number is required" };
+  if (await findUserByPhone(phone)) {
+    return { ok: false, error: "An account with this phone number already exists. Sign in instead." };
+  }
+  if (email) {
+    if (!email.includes("@")) return { ok: false, error: `Enter a valid ${brand} email, or leave it blank` };
+    if (await findUserByEmail(email)) {
+      return { ok: false, error: "An account with this email already exists. Sign in instead." };
+    }
+  }
 
-  const pending = await startPending({
+  return issueOtp({
     email,
     phone,
     password: generateSocialPassword(),
@@ -393,7 +506,6 @@ export async function startSocialAuth(input: {
     mode: "signup",
     authProvider: provider,
   });
-  return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
 }
 
 export async function verifyOtp(pendingId: string | null, code: string): Promise<AuthResult> {
@@ -433,10 +545,10 @@ export async function completeSignup(
     name: pending.name || "New user",
     email: pending.email,
     phone: pending.phone,
-    username: input.username || pending.email.split("@")[0],
+    username: input.username || (pending.email.includes("@") ? pending.email.split("@")[0] : `user${normalizeNgPhone(pending.phone).slice(-8)}`),
     password: await hashPassword(pending.password),
     initials: initials(pending.name || "NU"),
-    hue: hueFrom(pending.name || pending.email),
+    hue: hueFrom(pending.name || pending.phone || pending.email),
     verified: true,
     idDocumentName: input.idDocumentName,
     classIds: input.classId ? [input.classId] : [],

@@ -17,7 +17,7 @@ export default function SuperUsers() {
             <div className="min-w-0 flex-1">
               <p className="font-semibold">{u.name}</p>
               <p className="truncate text-sm text-mute">
-                {u.email} · {u.phone}
+                {[u.phone, u.email].filter(Boolean).join(" · ")}
               </p>
             </div>
             <Badge>{roleLabel(u.role)}</Badge>
