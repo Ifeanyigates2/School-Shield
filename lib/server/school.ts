@@ -24,6 +24,8 @@ import {
   DEMO_MASTER_OTP,
   hueFrom,
   initials,
+  passwordMeetsPolicy,
+  passwordPolicyMessage,
   sixDigit,
   studentName,
   todayISO,
@@ -304,6 +306,9 @@ export async function startSignup(input: {
     email: { $regex: `^${input.email.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
   });
   if (exists) return { ok: false, error: "An account with this email already exists" };
+  if (!passwordMeetsPolicy(input.password)) {
+    return { ok: false, error: passwordPolicyMessage() };
+  }
   const pending = await startPending({ ...input, mode: "signup" });
   return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
 }

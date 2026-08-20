@@ -128,3 +128,22 @@ export const DEMO_MASTER_OTP = "000000";
 export const DEMO_PASSWORD = "SchoolShield1";
 export const STORE_KEY = "schoolshield:v1";
 export const STORE_VERSION = 1;
+
+const SPECIAL = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/;
+
+export function passwordChecks(password: string) {
+  return {
+    capital: /[A-Z]/.test(password),
+    number: /[0-9]/.test(password),
+    special: SPECIAL.test(password),
+  };
+}
+
+export function passwordMeetsPolicy(password: string) {
+  const c = passwordChecks(password);
+  return c.capital && c.number && c.special;
+}
+
+export function passwordPolicyMessage() {
+  return "Password must include at least one capital letter, one number, and one special character.";
+}

@@ -4,7 +4,7 @@ Proof-oriented drop-off and pick-up verification, automated attendance, and inci
 
 Next.js app with **MongoDB** (Atlas or local) as the database. Deploy on **Vercel**.
 
-**[User manual](docs/USER_MANUAL.md)** — how parents, teachers, gate/bus admins, and the super admin use SchoolShield, plus an IT appendix for MongoDB and Vercel.
+**[User manual (PDF)](docs/SchoolShield-User-Manual.pdf)** · **[Markdown](docs/USER_MANUAL.md)** — how parents, teachers, gate/bus admins, and the super admin use SchoolShield, plus an IT appendix for MongoDB and Vercel.
 
 ## Demo desks
 

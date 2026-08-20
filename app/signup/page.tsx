@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthFrame, DemoHint, useHydrate } from "@/components/shell";
+import { FacebookButton, GoogleButton, PasswordField } from "@/components/auth-fields";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { Wordmark } from "@/components/brand";
 import { useApp } from "@/lib/store";
 import type { Role } from "@/lib/types";
+import { passwordMeetsPolicy, passwordPolicyMessage } from "@/lib/utils";
 
 export default function SignupPage() {
   useHydrate();
@@ -17,7 +19,17 @@ export default function SignupPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("SchoolShield1");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  async function submit() {
+    if (!passwordMeetsPolicy(password)) {
+      setError(passwordPolicyMessage());
+      return;
+    }
+    setError("");
+    if (await actions.startSignup({ role, name, email, phone, password })) router.push("/verify-otp");
+  }
 
   return (
     <AuthFrame>
@@ -30,7 +42,7 @@ export default function SignupPage() {
         className="mt-6 space-y-4"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (await actions.startSignup({ role, name, email, phone, password })) router.push("/verify-otp");
+          await submit();
         }}
       >
         <Field label="I am a">
@@ -50,20 +62,24 @@ export default function SignupPage() {
         <Field label="Phone number" hint="OTP is simulated in this demo and shown on the next screen.">
           <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234 …" required />
         </Field>
-        <Field label="Password">
-          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </Field>
-        <Button className="w-full" type="submit">
+        <PasswordField
+          label="Password"
+          value={password}
+          onChange={(v) => {
+            setPassword(v);
+            setError("");
+          }}
+          required
+          showRules
+        />
+        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        <Button className="w-full" type="submit" disabled={!passwordMeetsPolicy(password)}>
           Send verification OTP
         </Button>
       </form>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <Button variant="secondary" type="button">
-          Google
-        </Button>
-        <Button variant="secondary" type="button">
-          Facebook
-        </Button>
+      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <GoogleButton>Create with Google</GoogleButton>
+        <FacebookButton>Create with Facebook</FacebookButton>
       </div>
       <p className="mt-4 text-sm text-mute">
         Already registered?{" "}

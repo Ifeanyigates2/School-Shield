@@ -118,6 +118,11 @@ export function AppShell({
   const unread = mine.filter((n) => !n.read).length;
   const items = NAV[role];
 
+  function signOut() {
+    actions.logout();
+    router.push("/");
+  }
+
   return (
     <div className="min-h-screen bg-cream">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] flex-col bg-forest text-white lg:flex">
@@ -155,15 +160,6 @@ export function AppShell({
               <p className="truncate text-xs text-white/60">{roleLabel(role)}</p>
             </div>
           </div>
-          <button
-            onClick={() => {
-              actions.logout();
-              router.push("/");
-            }}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white/10 py-2 text-sm hover:bg-white/15"
-          >
-            <LogOut className="h-4 w-4" /> Sign out
-          </button>
         </div>
       </aside>
 
@@ -194,6 +190,13 @@ export function AppShell({
               ) : null}
             </button>
             <Avatar name={user?.name ?? ""} initials={user?.initials} hue={user?.hue} size="sm" />
+            <button
+              onClick={signOut}
+              className="inline-flex items-center gap-2 rounded-xl bg-forest px-3 py-2 text-sm font-semibold text-white hover:bg-forest-deep"
+            >
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Sign out</span>
+            </button>
           </div>
         </header>
 

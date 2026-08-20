@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthFrame, DemoHint, useHydrate } from "@/components/shell";
+import { FacebookButton, GoogleButton, PasswordField } from "@/components/auth-fields";
 import { Button, Field, Input } from "@/components/ui";
 import { Wordmark } from "@/components/brand";
 import { useApp } from "@/lib/store";
@@ -38,32 +39,31 @@ export default function LoginPage() {
         <Field label="Email or phone">
           <Input value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
-        <Field label="Password">
-          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </Field>
+        <PasswordField
+          label="Password"
+          value={password}
+          onChange={setPassword}
+          required
+        />
         <Button className="w-full" type="submit">
           Send sign-in OTP
         </Button>
       </form>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <Button
-          variant="secondary"
-          type="button"
+      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <GoogleButton
           onClick={async () => {
             if (await actions.login(email, password)) router.push("/verify-otp");
           }}
         >
           Continue with Google
-        </Button>
-        <Button
-          variant="secondary"
-          type="button"
+        </GoogleButton>
+        <FacebookButton
           onClick={async () => {
             if (await actions.login(email, password)) router.push("/verify-otp");
           }}
         >
-          Facebook
-        </Button>
+          Continue with Facebook
+        </FacebookButton>
       </div>
       <p className="mt-4 text-sm text-mute">
         New to SchoolShield?{" "}
