@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { loadState, mutate } from "@/lib/server/school";
 import { fail } from "@/lib/server/http";
 import { readAuthCookies } from "@/lib/session";
-import { mongoUri } from "@/lib/mongo";
+import { friendlyMongoError, mongoUri } from "@/lib/mongo";
 
 export const runtime = "nodejs";
 
@@ -15,6 +15,6 @@ export async function POST(req: Request) {
     const state = await loadState(auth);
     return NextResponse.json({ ...result, state }, { status: result.ok ? 200 : 400 });
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "Request failed", 503);
+    return fail(friendlyMongoError(e), 503);
   }
 }

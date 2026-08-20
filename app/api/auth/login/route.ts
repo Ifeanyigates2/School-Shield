@@ -1,5 +1,6 @@
 import { authResponse, fail } from "@/lib/server/http";
 import { login } from "@/lib/server/school";
+import { friendlyMongoError } from "@/lib/mongo";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,6 @@ export async function POST(req: Request) {
     const result = await login(String(email ?? ""), String(password ?? ""));
     return authResponse(result);
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "Login failed", 503);
+    return fail(friendlyMongoError(e), 503);
   }
 }

@@ -5,11 +5,13 @@ export function ShieldMark({ className = "h-8 w-8" }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center justify-center rounded-2xl bg-gold text-forest shadow-sm",
+        "inline-flex items-center justify-center rounded-[22%] bg-forest p-[9%]",
         className,
       )}
     >
-      <Shield className="h-[58%] w-[58%]" strokeWidth={2.25} />
+      <span className="grid h-full w-full place-items-center rounded-[28%] bg-gold text-forest">
+        <Shield className="h-[58%] w-[58%]" strokeWidth={2.4} />
+      </span>
     </span>
   );
 }

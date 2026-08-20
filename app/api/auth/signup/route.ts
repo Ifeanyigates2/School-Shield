@@ -1,6 +1,7 @@
 import { authResponse, fail } from "@/lib/server/http";
 import { startSignup } from "@/lib/server/school";
 import type { Role } from "@/lib/types";
+import { friendlyMongoError } from "@/lib/mongo";
 
 export const runtime = "nodejs";
 
@@ -16,6 +17,6 @@ export async function POST(req: Request) {
     });
     return authResponse(result);
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "Sign up failed", 503);
+    return fail(friendlyMongoError(e), 503);
   }
 }
