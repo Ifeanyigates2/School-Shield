@@ -31,3 +31,12 @@ export async function getDb(): Promise<Db> {
   const client = await getMongoClient();
   return client.db(process.env.MONGODB_DB || "schoolshield");
 }
+
+export async function closeMongo() {
+  const client = globalForMongo._mongoClient;
+  if (client) {
+    await client.close();
+    globalForMongo._mongoClient = undefined;
+    globalForMongo._mongoPromise = undefined;
+  }
+}
