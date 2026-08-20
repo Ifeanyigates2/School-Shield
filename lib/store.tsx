@@ -147,6 +147,17 @@ export const actions = {
     const data = await postAuth("/api/auth/signup", input);
     return Boolean(data.ok);
   },
+  async startSocialAuth(input: {
+    provider: "google" | "facebook";
+    mode: "login" | "signup";
+    role?: Role;
+    name?: string;
+    email: string;
+    phone?: string;
+  }) {
+    const data = await postAuth("/api/auth/social", input);
+    return Boolean(data.ok);
+  },
   async verifyOtp(code: string) {
     const data = await postAuth("/api/auth/verify-otp", { code });
     if (!data.ok) return { ok: false as const };

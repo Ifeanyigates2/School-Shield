@@ -76,11 +76,19 @@ export function homeFor(role: Role) {
   return "/super-admin";
 }
 
+export const ROLE_OPTIONS: { value: Role; label: string; hint: string }[] = [
+  { value: "parent", label: "Parent / Guardian", hint: "Codes for drop-off and pick-up" },
+  { value: "teacher", label: "Teacher", hint: "Class register and daily notes" },
+  { value: "admin", label: "School or bus admin", hint: "Verify codes at the gate or on the bus" },
+  { value: "super_admin", label: "School super admin", hint: "School-wide reports and incidents" },
+];
+
+export function isRole(value: string): value is Role {
+  return ROLE_OPTIONS.some((r) => r.value === value);
+}
+
 export function roleLabel(role: Role) {
-  if (role === "parent") return "Parent";
-  if (role === "teacher") return "Teacher";
-  if (role === "admin") return "School / Bus Admin";
-  return "School Super Admin";
+  return ROLE_OPTIONS.find((r) => r.value === role)?.label ?? role;
 }
 
 export function weekdayDates(count: number, from = new Date()) {

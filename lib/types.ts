@@ -1,5 +1,7 @@
 export type Role = "parent" | "teacher" | "admin" | "super_admin";
 
+export type AuthProvider = "password" | "google" | "facebook";
+
 export type IncidentStatus = "open" | "under_resolution" | "resolved";
 
 export type PickupType = "parent" | "delegate" | "school_bus";
@@ -23,6 +25,7 @@ export interface User {
   classIds: string[];
   isSubstitute?: boolean;
   title?: string;
+  authProvider?: AuthProvider;
 }
 
 export interface SchoolClass {
@@ -164,6 +167,7 @@ export interface PendingAuth {
   otp: string;
   mode: "login" | "signup";
   userId?: string;
+  authProvider?: AuthProvider;
 }
 
 export interface AppState {

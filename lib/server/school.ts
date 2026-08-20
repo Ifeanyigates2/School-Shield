@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { randomBytes } from "crypto";
 import { getDb, mongoUri } from "@/lib/mongo";
 import { createSeedState } from "@/lib/seed";
 import type {
@@ -13,6 +14,7 @@ import type {
   PickupPerson,
   Review,
   Role,
+  AuthProvider,
   SchoolClass,
   SchoolUpdate,
   Student,
@@ -293,6 +295,21 @@ export async function demoLogin(email: string): Promise<AuthResult> {
   return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
 }
 
+function generateSocialPassword() {
+  return `Ss${randomBytes(12).toString("base64url")}!1`;
+}
+
+async function findUserByEmail(email: string) {
+  const c = await cols();
+  const normalized = email.trim().toLowerCase();
+  return (
+    (await c.users.findOne({ email: normalized })) ||
+    (await c.users.findOne({
+      email: { $regex: `^${normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+    }))
+  );
+}
+
 export async function startSignup(input: {
   role: Role;
   name: string;
@@ -300,16 +317,82 @@ export async function startSignup(input: {
   phone: string;
   password: string;
 }): Promise<AuthResult> {
-  const c = await cols();
   await seedDatabase(false);
-  const exists = await c.users.findOne({
-    email: { $regex: `^${input.email.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
-  });
+  const exists = await findUserByEmail(input.email);
   if (exists) return { ok: false, error: "An account with this email already exists" };
+  if (!input.role) {
+    return { ok: false, error: "Select your role. Parent / Guardian is required if you collect a child." };
+  }
   if (!passwordMeetsPolicy(input.password)) {
     return { ok: false, error: passwordPolicyMessage() };
   }
-  const pending = await startPending({ ...input, mode: "signup" });
+  const pending = await startPending({
+    ...input,
+    email: input.email.trim().toLowerCase(),
+    mode: "signup",
+    authProvider: "password",
+  });
+  return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
+}
+
+export async function startSocialAuth(input: {
+  provider: AuthProvider;
+  mode: "login" | "signup";
+  role?: Role;
+  name?: string;
+  email: string;
+  phone?: string;
+}): Promise<AuthResult> {
+  await seedDatabase(false);
+  const provider = input.provider;
+  if (provider !== "google" && provider !== "facebook") {
+    return { ok: false, error: "Choose Google or Facebook" };
+  }
+  const email = input.email.trim().toLowerCase();
+  if (!email) {
+    return { ok: false, error: `Enter the email on your ${provider === "google" ? "Google" : "Facebook"} account` };
+  }
+
+  const existing = await findUserByEmail(email);
+
+  if (input.mode === "login") {
+    if (!existing) {
+      return {
+        ok: false,
+        error: "No SchoolShield account uses that email. Create an account and select your role first.",
+      };
+    }
+    const pending = await startPending({
+      email: existing.email,
+      phone: existing.phone,
+      password: "",
+      role: existing.role,
+      name: existing.name,
+      mode: "login",
+      userId: existing.id,
+      authProvider: provider,
+    });
+    return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
+  }
+
+  if (!input.role) {
+    return { ok: false, error: "Select your role first, for example Parent / Guardian." };
+  }
+  const name = (input.name ?? "").trim();
+  const phone = (input.phone ?? "").trim();
+  if (!name) return { ok: false, error: "Enter the name on your account" };
+  if (!phone) return { ok: false, error: "Enter a phone number so we can send the OTP" };
+  if (existing) return { ok: false, error: "An account with this email already exists. Sign in instead." };
+
+  const pending = await startPending({
+    email,
+    phone,
+    password: generateSocialPassword(),
+    role: input.role,
+    name,
+    mode: "signup",
+    authProvider: provider,
+  });
   return { ok: true, pendingId: pending.id, pendingAuth: pending, sessionUserId: null };
 }
 
@@ -358,6 +441,7 @@ export async function completeSignup(
     idDocumentName: input.idDocumentName,
     classIds: input.classId ? [input.classId] : [],
     isSubstitute: input.isSubstitute,
+    authProvider: pending.authProvider || "password",
     title:
       pending.role === "teacher"
         ? input.isSubstitute
