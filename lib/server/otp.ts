@@ -1,3 +1,5 @@
+import { normalizeNgPhone } from "@/lib/utils";
+
 export type OtpChannel = "email" | "sms";
 
 export type OtpDelivery = {
@@ -28,6 +30,14 @@ export function emailConfigured() {
   return Boolean(process.env.RESEND_API_KEY);
 }
 
+export function smsConfigured() {
+  const account = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const from = process.env.TWILIO_FROM_NUMBER?.trim();
+  const user = process.env.TWILIO_API_KEY_SID?.trim() || account;
+  const pass = process.env.TWILIO_API_KEY_SECRET?.trim() || process.env.TWILIO_AUTH_TOKEN?.trim();
+  return Boolean(account?.startsWith("AC") && from && user && pass);
+}
+
 export async function deliverOtp(input: {
   email?: string;
   phone?: string;
@@ -35,26 +45,41 @@ export async function deliverOtp(input: {
   name?: string;
 }): Promise<OtpDelivery> {
   const email = (input.email ?? "").trim().toLowerCase();
+  const phone = (input.phone ?? "").trim();
   const errors: string[] = [];
   const via: OtpChannel[] = [];
 
+  const jobs: Array<Promise<void>> = [];
+
   if (email.includes("@") && emailConfigured()) {
-    const sent = await sendResendEmail(email, input.code, input.name);
-    if (sent.ok) via.push("email");
-    else if (sent.error) errors.push(sent.error);
+    jobs.push(
+      sendResendEmail(email, input.code, input.name).then((sent) => {
+        if (sent.ok) via.push("email");
+        else if (sent.error) errors.push(sent.error);
+      }),
+    );
   } else if (email.includes("@") && !emailConfigured()) {
     errors.push("Email sending is not configured (missing RESEND_API_KEY).");
   }
 
-  if (via.length) return { ok: true, via };
-  if (!email.includes("@")) {
-    return {
-      ok: false,
-      via,
-      error: "Add an email to receive the OTP. SMS is not connected yet.",
-    };
+  if (phone && smsConfigured()) {
+    jobs.push(
+      sendTwilioSms(phone, input.code).then((sent) => {
+        if (sent.ok) via.push("sms");
+        else if (sent.error) errors.push(sent.error);
+      }),
+    );
+  } else if (phone && !smsConfigured()) {
+    errors.push("SMS is not fully configured yet. Add TWILIO_ACCOUNT_SID and TWILIO_FROM_NUMBER.");
   }
-  return { ok: false, via, error: errors[0] || "Could not send the OTP email." };
+
+  await Promise.all(jobs);
+
+  if (via.length) return { ok: true, via };
+  if (!email.includes("@") && !phone) {
+    return { ok: false, via, error: "Add a phone number or email to receive the OTP." };
+  }
+  return { ok: false, via, error: errors[0] || "Could not send the OTP." };
 }
 
 async function sendResendEmail(to: string, code: string, name?: string) {
@@ -91,5 +116,48 @@ async function sendResendEmail(to: string, code: string, name?: string) {
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Email send failed" };
+  }
+}
+
+function e164(phone: string) {
+  const digits = normalizeNgPhone(phone);
+  return digits.startsWith("+") ? digits : `+${digits}`;
+}
+
+async function sendTwilioSms(phone: string, code: string) {
+  const account = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const from = process.env.TWILIO_FROM_NUMBER?.trim();
+  const user = process.env.TWILIO_API_KEY_SID?.trim() || account;
+  const pass = process.env.TWILIO_API_KEY_SECRET?.trim() || process.env.TWILIO_AUTH_TOKEN?.trim();
+  if (!account || !from || !user || !pass) return { ok: false, error: "Twilio is not fully configured" };
+  try {
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${account}/Messages.json`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        To: e164(phone),
+        From: from,
+        Body: otpText(code),
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const data = (await res.json().catch(() => ({}))) as { message?: string; code?: number };
+    if (!res.ok) {
+      const raw = data.message || `Twilio error ${res.status}`;
+      if (/unverified|trial/i.test(raw)) {
+        return {
+          ok: false,
+          error:
+            "Twilio trial can only text verified numbers. Verify this phone in the Twilio Console, or upgrade the account.",
+        };
+      }
+      return { ok: false, error: raw };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "SMS send failed" };
   }
 }
